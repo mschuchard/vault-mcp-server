@@ -1,10 +1,14 @@
 """test vault transit mcp integrations"""
 
+import base64
+from unittest import mock
+
 import pytest
 
 from fastmcp import exceptions
 
 from vault_mcp_server import dev
+from vault_mcp_server.vault.secret import transit
 
 
 @pytest.mark.asyncio
@@ -53,3 +57,19 @@ async def test_transit() -> None:
         # delete
         result = await client.call_tool(name='transit-engine-encryption-key-delete', arguments={'name': 'mykey'})
         assert result.data.get('success') is True
+
+
+def test_transit_encrypt_uses_standard_base64() -> None:
+    # offline: the text encodes to '+' and '/' in the standard alphabet, which the url-safe alphabet would render as '-' and '_'
+    text: str = 'what?>~~'
+    transit_client = mock.Mock()
+    transit_client.encrypt_data.return_value = {'data': {'ciphertext': 'vault:v1:abc'}}
+    ctx = mock.Mock()
+    ctx.request_context.lifespan_context = {'transit': transit_client}
+
+    assert transit.encrypt(ctx, name='mykey', text=text) == 'vault:v1:abc'
+
+    sent_plaintext: str = transit_client.encrypt_data.call_args.kwargs['plaintext']
+    # vault decodes with the standard alphabet, so the sent value must round trip through it and contain no url-safe characters
+    assert '-' not in sent_plaintext and '_' not in sent_plaintext
+    assert base64.b64decode(sent_plaintext, validate=True).decode() == text

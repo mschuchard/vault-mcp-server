@@ -145,7 +145,8 @@ def encrypt(
     """encrypt plaintext with a vault transit encryption key"""
     return ctx.request_context.lifespan_context['transit'].encrypt_data(
         name=name,
-        plaintext=base64.urlsafe_b64encode(text.encode()).decode(),
+        # vault decodes plaintext with the standard base64 alphabet, so the url-safe alphabet is rejected for any text that encodes to a - or _
+        plaintext=base64.b64encode(text.encode()).decode(),
         mount_point=mount,
         context=context,
         key_version=key_version,

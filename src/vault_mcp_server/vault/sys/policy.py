@@ -102,7 +102,8 @@ async def generate_smart_policy(
                 case 'transit':
                     keys = await transit.list_(ctx, mount=clean_path)
                     engine_roles[clean_path] = {'type': 'transit', 'keys': keys}
-                case 'kv' if secret_engines[mount_path].get('options', {}).get('version') == '2':
+                # vault reports options as null for a mount without any, so the key being present does not guarantee a dict
+                case 'kv' if (secret_engines[mount_path].get('options') or {}).get('version') == '2':
                     paths = await kv2.list_(ctx, mount=clean_path)
                     engine_roles[clean_path] = {'type': 'kv2', 'top_level_paths': paths}
         except hvac.exceptions.InvalidPath:

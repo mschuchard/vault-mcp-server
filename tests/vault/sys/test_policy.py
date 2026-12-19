@@ -1,10 +1,12 @@
 """test vault policy mcp integrations"""
 
 import json
+from unittest import mock
 
 import pytest
 
 from vault_mcp_server import dev
+from vault_mcp_server.vault.sys import policy
 
 
 @pytest.mark.asyncio
@@ -43,3 +45,19 @@ async def test_policy() -> None:
         assert len(result.messages[0].content.text) > 0
         assert 'secret/data/my-app/*' in result.messages[0].content.text
         assert 'secret/metadata/my-app/*' in result.messages[0].content.text
+
+
+@pytest.mark.asyncio
+async def test_generate_smart_policy_null_mount_options() -> None:
+    # offline: vault reports options as null for a mount without any, which previously raised an AttributeError for a kv mount
+    sys_client = mock.Mock()
+    sys_client.list_acl_policies.return_value = {'data': {'keys': []}}
+    sys_client.list_mounted_secrets_engines.return_value = {'data': {'legacy/': {'type': 'kv', 'options': None}}}
+    sys_client.list_auth_methods.return_value = {'data': {}}
+    ctx = mock.Mock()
+    ctx.request_context.lifespan_context = {'sys': sys_client}
+
+    result = await policy.generate_smart_policy(ctx, description='read legacy secrets')
+
+    # a kv mount without version 2 options is not introspected as kv2
+    assert result.meta['secret engine roles'] == {}
